@@ -12,7 +12,7 @@ import {
   formatINR,
   getAppLabel,
 } from '../utils/savings';
-import { UPI_APPS } from '../utils/upi';
+import { UPI_APPS, getUpiAppLaunchUrl, isMobileDevice } from '../utils/upi';
 
 interface PaymentSheetProps {
   amount: number | null;
@@ -33,10 +33,13 @@ export function PaymentSheet({
 }: PaymentSheetProps) {
   const [selectedApp, setSelectedApp] = useState<UpiAppId | null>(null);
   const [confirmingUndo, setConfirmingUndo] = useState(false);
+  const [desktopNotice, setDesktopNotice] = useState<string | null>(null);
+  const isMobile = isMobileDevice();
 
   useEffect(() => {
     setSelectedApp(null);
     setConfirmingUndo(false);
+    setDesktopNotice(null);
   }, [amount]);
 
   useEffect(() => {
@@ -162,12 +165,23 @@ export function PaymentSheet({
                 {UPI_APPS.map((app) => {
                   const isPreferred = preferredApp === app.id;
                   const isSelected = selectedApp === app.id;
+                  const launchHref = getUpiAppLaunchUrl(app);
 
                   return (
                     <a
                       key={app.id}
-                      href={app.launchUrl}
-                      onClick={() => setSelectedApp(app.id)}
+                      href={launchHref}
+                      onClick={(e) => {
+                        setSelectedApp(app.id);
+                        if (!isMobile) {
+                          e.preventDefault();
+                          setDesktopNotice(
+                            `Open Save365 on your phone to launch ${app.name} directly.`
+                          );
+                        } else {
+                          setDesktopNotice(null);
+                        }
+                      }}
                       className={`min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         isSelected
                           ? 'border-brand bg-brand-soft'
@@ -190,6 +204,12 @@ export function PaymentSheet({
                   );
                 })}
               </div>
+
+              {desktopNotice && (
+                <p role="status" className="mt-2.5 text-xs text-ink-secondary">
+                  {desktopNotice}
+                </p>
+              )}
 
             </div>
 

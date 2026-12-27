@@ -1,18 +1,29 @@
 import { useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
   Copy,
   Download,
+  LogOut,
   RotateCcw,
   Upload,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { ParsedBackup, Save365State, SavingsSummary } from '../types';
 import { formatINR, parseBackupJson } from '../utils/savings';
 import { exportStateAsJsonFile } from '../utils/storage';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface SettingsBackupViewProps {
   state: Save365State;
   summary: SavingsSummary;
+  user: User | null;
+  authReady: boolean;
+  signingIn: boolean;
+  syncing: boolean;
+  authError: string | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
   onImportState: (backup: Save365State, mode: 'replace' | 'merge') => void;
   onResetAll: () => void;
 }
@@ -20,6 +31,13 @@ interface SettingsBackupViewProps {
 export function SettingsBackupView({
   state,
   summary,
+  user,
+  authReady,
+  signingIn,
+  syncing,
+  authError,
+  onSignIn,
+  onSignOut,
   onImportState,
   onResetAll,
 }: SettingsBackupViewProps) {
@@ -106,13 +124,86 @@ export function SettingsBackupView({
 
   return (
     <div className="space-y-5">
+      {/* 1. Google Account & Cloud Streak Sync */}
+      <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Google Account & Streak Sync</h2>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {user
+                ? 'Your streak, best streak, and paid tiles are synced securely to your Google account.'
+                : 'Sign in with Google to save your streak and restore your progress on any phone or browser.'}
+            </p>
+          </div>
+          <Cloud className={`w-5 h-5 shrink-0 ${user ? 'text-brand' : 'text-ink-muted'}`} />
+        </div>
+
+        {authReady && (
+          <div className="mt-4">
+            {user ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-hairline">
+                <div className="flex items-center gap-3 min-w-0">
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'Google profile'}
+                      className="w-10 h-10 rounded-full object-cover border border-hairline shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="w-10 h-10 rounded-full bg-brand-soft text-brand text-sm font-bold flex items-center justify-center shrink-0"
+                    >
+                      {(user.displayName || user.email || 'S').charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink truncate">
+                      {user.displayName || 'Google Account'}
+                    </p>
+                    <p className="text-xs text-ink-muted truncate">
+                      {user.email}
+                      {syncing ? ' · Syncing…' : ' · Synced'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-hairline text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <GoogleSignInButton
+                  onClick={onSignIn}
+                  loading={signingIn}
+                  fullWidth
+                />
+                {authError && (
+                  <p role="alert" className="text-xs text-red-600">
+                    {authError}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* 2. Backup & Restore (JSON) */}
       <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-ink">Backup & Restore</h2>
             <p className="mt-1 text-xs text-ink-secondary">
-              All progress, and streaks stay on this device. Export a JSON file before switching phones.
+              {user
+                ? 'Your progress is backed up to Google. You can also export or import a local JSON copy anytime.'
+                : 'Export a local JSON backup anytime if you prefer not to sign in with Google.'}
             </p>
           </div>
         </div>

@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserSavingsProfile": {
+      "title": "UserSavingsProfile",
+      "description": "Private savings profile, streak summary, and app preference belonging to one authenticated Google user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Private Google account email address (PII, owner-only)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile avatar URL from Google."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Highest daily saving streak achieved (0 to 365)."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current consecutive daily saving streak (0 to 365)."
+        },
+        "totalSaved": {
+          "type": "integer",
+          "description": "Total rupees saved across paid tiles (0 to 66795)."
+        },
+        "paidCount": {
+          "type": "integer",
+          "description": "Number of paid tiles (0 to 365)."
+        },
+        "preferredApp": {
+          "type": "string",
+          "enum": ["gpay", "phonepe", "paytm", "other", ""],
+          "maxLength": 16,
+          "description": "Last used UPI app identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "bestStreak",
+        "currentStreak",
+        "totalSaved",
+        "paidCount",
+        "preferredApp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaidTile": {
+      "title": "PaidTile",
+      "description": "A single paid savings tile (₹1 through ₹365) stored under the owning user's subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Rupee value of the tile (1 to 365), matching the document ID."
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local calendar date (YYYY-MM-DD) used for streak tracking."
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp when the user marked the tile paid."
+        },
+        "app": {
+          "type": "string",
+          "enum": ["gpay", "phonepe", "paytm", "other", "manual", "qr"],
+          "maxLength": 16,
+          "description": "Payment method label selected when marking paid."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this record was written."
+        }
+      },
+      "required": ["ownerId", "amount", "dateKey", "paidAt", "app", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSavingsProfile" },
+      "description": "Private user savings profile storing streak stats, totals, and Google account PII strictly for the owner."
+    },
+    "/users/{userId}/paidTiles/{tileId}": {
+      "schema": { "$ref": "#/entities/PaidTile" },
+      "description": "Individual paid savings tile records (document ID '1' through '365') owned exclusively by userId."
+    }
+  }
+}

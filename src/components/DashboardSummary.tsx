@@ -1,15 +1,31 @@
-import { Flame, CheckCircle2, CalendarDays } from 'lucide-react';
+import { Flame, CheckCircle2, CalendarDays, Cloud } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { SavingsSummary } from '../types';
 import { TOTAL_GOAL, TOTAL_TILES, formatINR, formatDisplayDate, getAppLabel } from '../utils/savings';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface DashboardSummaryProps {
   summary: SavingsSummary;
   onSelectTile: (amount: number) => void;
+  user: User | null;
+  authReady: boolean;
+  signingIn: boolean;
+  syncing: boolean;
+  authError: string | null;
+  onSignIn: () => void;
+  onOpenSettings: () => void;
 }
 
 export function DashboardSummary({
   summary,
   onSelectTile,
+  user,
+  authReady,
+  signingIn,
+  syncing,
+  authError,
+  onSignIn,
+  onOpenSettings,
 }: DashboardSummaryProps) {
   const ringSize = 84;
   const strokeWidth = 8;
@@ -148,6 +164,71 @@ export function DashboardSummary({
           </p>
         </div>
       </div>
+
+      {/* Inline Google Account / Cloud Streak Sync Row */}
+      {authReady && (
+        <div className="mt-5 pt-4 border-t border-hairline">
+          {user ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'Google account'}
+                    className="w-8 h-8 rounded-full object-cover border border-hairline shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="w-8 h-8 rounded-full bg-brand-soft text-brand text-xs font-bold flex items-center justify-center shrink-0"
+                  >
+                    {(user.displayName || user.email || 'S').charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink truncate">
+                    {user.displayName || user.email}
+                  </p>
+                  <p className="text-[11px] text-ink-muted inline-flex items-center gap-1">
+                    <Cloud className="w-3 h-3 text-brand shrink-0" />
+                    {syncing ? 'Syncing streak…' : 'Streak backed up to Google'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                Account
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink">Save your streak online</p>
+                  <p className="text-xs text-ink-secondary">
+                    Sign in with Google to keep your progress across devices
+                  </p>
+                </div>
+                <GoogleSignInButton
+                  onClick={onSignIn}
+                  loading={signingIn}
+                  size="sm"
+                  label="Sign in"
+                />
+              </div>
+              {authError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {authError}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Recent payments log (compact hairline list) */}
       {summary.recentPayments.length > 0 && (

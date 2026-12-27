@@ -29,19 +29,32 @@ import { SavingsGrid } from './components/SavingsGrid';
 import { PaymentSheet } from './components/PaymentSheet';
 import { SettingsBackupView } from './components/SettingsBackupView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { useAuth } from './context/AuthContext';
+import {
+  removePaidTileFromCloud,
+  replaceCloudProgress,
+  savePaidTileToCloud,
+  syncOnSignIn,
+} from './utils/cloudSync';
 
 export default function App() {
+  const { user, authReady, signingIn, authError, signInWithGoogle, signOut } = useAuth();
   const [state, setState] = useState<Save365State>(() => loadStateFromStorage());
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [selectedTile, setSelectedTile] = useState<number | null>(null);
   const [selectedMood, setSelectedMood] = useState<PickerMood | null>(null);
   const [suggestedAmount, setSuggestedAmount] = useState<number | null>(null);
   const [highlightedAmount, setHighlightedAmount] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<{
     text: string;
     undoAmount?: number;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<Save365State>(state);
+  const lastSyncedUidRef = useRef<string | null>(null);
+
+  stateRef.current = state;
 
   // Persist every state change to localStorage immediately
   useEffect(() => {
@@ -62,61 +75,130 @@ export default function App() {
     };
   }, []);
 
+  // Sync local progress and cloud streak once per signed-in session
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user) {
+      lastSyncedUidRef.current = null;
+      return;
+    }
+    if (lastSyncedUidRef.current === user.uid) return;
+    lastSyncedUidRef.current = user.uid;
+
+    let active = true;
+    setSyncing(true);
+    syncOnSignIn(user, stateRef.current)
+      .then((mergedState) => {
+        if (!active) return;
+        setState(mergedState);
+        showToast('Streak synced to your Google account');
+      })
+      .catch(() => {
+        if (!active) return;
+        showToast('Could not sync streak right now');
+      })
+      .finally(() => {
+        if (active) setSyncing(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, user, showToast]);
+
+  const handleSignIn = useCallback(async () => {
+    const ok = await signInWithGoogle();
+    if (ok) {
+      showToast('Signed in with Google');
+    }
+  }, [signInWithGoogle, showToast]);
+
+  const handleSignOut = useCallback(async () => {
+    await signOut();
+    showToast('Signed out — progress stays saved locally');
+  }, [signOut, showToast]);
+
   const summary = useMemo(() => computeSummary(state), [state]);
 
   const handleMarkPaid = useCallback(
     (amount: number, app: PaidTileRecord['app']) => {
       const nowIso = new Date().toISOString();
       const dateKey = getLocalDateKey();
+      const record: PaidTileRecord = {
+        amount,
+        paidAt: nowIso,
+        dateKey,
+        app,
+      };
 
-      setState((prev) => {
-        const nextPaidTiles: Record<string, PaidTileRecord> = {
-          ...prev.paidTiles,
-          [String(amount)]: {
-            amount,
-            paidAt: nowIso,
-            dateKey,
-            app,
-          },
-        };
-        const { computedBestStreak } = computeStreaks(nextPaidTiles);
-        const preferredApp: UpiAppId | null =
-          app && ['gpay', 'phonepe', 'paytm', 'other'].includes(app)
-            ? (app as UpiAppId)
-            : prev.preferredApp;
+      const prev = stateRef.current;
+      const nextPaidTiles: Record<string, PaidTileRecord> = {
+        ...prev.paidTiles,
+        [String(amount)]: record,
+      };
+      const { computedBestStreak } = computeStreaks(nextPaidTiles);
+      const nextBestStreak = Math.max(prev.bestStreak, computedBestStreak);
+      const nextPreferredApp: UpiAppId | null =
+        app && ['gpay', 'phonepe', 'paytm', 'other'].includes(app)
+          ? (app as UpiAppId)
+          : prev.preferredApp;
 
-        return {
-          ...prev,
-          paidTiles: nextPaidTiles,
-          preferredApp,
-          bestStreak: Math.max(prev.bestStreak, computedBestStreak),
-          updatedAt: nowIso,
-        };
+      setState({
+        ...prev,
+        paidTiles: nextPaidTiles,
+        preferredApp: nextPreferredApp,
+        bestStreak: nextBestStreak,
+        updatedAt: nowIso,
       });
 
+      if (user) {
+        void savePaidTileToCloud(
+          user,
+          record,
+          nextPaidTiles,
+          nextBestStreak,
+          nextPreferredApp
+        ).catch(() => {
+          showToast('Saved locally — cloud sync will retry');
+        });
+      }
+
       // Clear suggestion if the user just paid that suggested tile
-      setSuggestedAmount((prev) => (prev === amount ? null : prev));
-      setHighlightedAmount((prev) => (prev === amount ? null : prev));
+      setSuggestedAmount((curr) => (curr === amount ? null : curr));
+      setHighlightedAmount((curr) => (curr === amount ? null : curr));
 
       showToast(`${formatINR(amount)} marked as paid`, amount);
     },
-    [showToast]
+    [showToast, user]
   );
 
   const handleMarkUnpaid = useCallback(
     (amount: number) => {
-      setState((prev) => {
-        const nextPaidTiles = { ...prev.paidTiles };
-        delete nextPaidTiles[String(amount)];
-        return {
-          ...prev,
-          paidTiles: nextPaidTiles,
-          updatedAt: new Date().toISOString(),
-        };
+      const prev = stateRef.current;
+      const nextPaidTiles = { ...prev.paidTiles };
+      delete nextPaidTiles[String(amount)];
+
+      setState({
+        ...prev,
+        paidTiles: nextPaidTiles,
+        updatedAt: new Date().toISOString(),
       });
+
+      if (user) {
+        void removePaidTileFromCloud(
+          user,
+          amount,
+          nextPaidTiles,
+          prev.bestStreak,
+          prev.preferredApp
+        ).catch(() => {
+          showToast('Updated locally — cloud sync will retry');
+        });
+      }
+
       showToast(`${formatINR(amount)} moved back to unpaid`);
     },
-    [showToast]
+    [showToast, user]
   );
 
   const handlePickMood = useCallback(
@@ -154,16 +236,17 @@ export default function App() {
 
   const handleImportState = useCallback(
     (backup: Save365State, mode: 'replace' | 'merge') => {
-      setState((prev) => {
-        if (mode === 'replace') {
-          return { ...backup, updatedAt: new Date().toISOString() };
-        }
+      const prev = stateRef.current;
+      let nextState: Save365State;
+      if (mode === 'replace') {
+        nextState = { ...backup, updatedAt: new Date().toISOString() };
+      } else {
         const mergedTiles: Record<string, PaidTileRecord> = {
           ...prev.paidTiles,
           ...backup.paidTiles,
         };
         const { computedBestStreak } = computeStreaks(mergedTiles);
-        return {
+        nextState = {
           version: 1,
           upiId: backup.upiId || prev.upiId,
           payeeName: backup.payeeName || prev.payeeName,
@@ -172,23 +255,46 @@ export default function App() {
           bestStreak: Math.max(prev.bestStreak, backup.bestStreak, computedBestStreak),
           updatedAt: new Date().toISOString(),
         };
-      });
+      }
+
+      setState(nextState);
+      if (user) {
+        void replaceCloudProgress(
+          user,
+          prev.paidTiles,
+          nextState.paidTiles,
+          nextState.bestStreak,
+          nextState.preferredApp
+        ).catch(() => {
+          showToast('Restored locally — cloud sync will retry');
+        });
+      }
+
       setSuggestedAmount(null);
       setHighlightedAmount(null);
     },
-    []
+    [showToast, user]
   );
 
   const handleResetAll = useCallback(() => {
-    setState((prev) => ({
+    const prev = stateRef.current;
+    const nextState: Save365State = {
       ...createEmptyState(),
       upiId: prev.upiId,
       payeeName: prev.payeeName,
-    }));
+    };
+    setState(nextState);
+
+    if (user) {
+      void replaceCloudProgress(user, prev.paidTiles, {}, 0, null).catch(() => {
+        showToast('Reset locally — cloud sync will retry');
+      });
+    }
+
     setSelectedMood(null);
     setSuggestedAmount(null);
     setHighlightedAmount(null);
-  }, []);
+  }, [showToast, user]);
 
   const activePaidRecord =
     selectedTile !== null ? state.paidTiles[String(selectedTile)] ?? null : null;
@@ -260,6 +366,13 @@ export default function App() {
               <DashboardSummary
                 summary={summary}
                 onSelectTile={setSelectedTile}
+                user={user}
+                authReady={authReady}
+                signingIn={signingIn}
+                syncing={syncing}
+                authError={authError}
+                onSignIn={handleSignIn}
+                onOpenSettings={() => setActiveTab('settings')}
               />
 
               <SmartPicker
@@ -318,6 +431,13 @@ export default function App() {
             <SettingsBackupView
               state={state}
               summary={summary}
+              user={user}
+              authReady={authReady}
+              signingIn={signingIn}
+              syncing={syncing}
+              authError={authError}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
               onImportState={handleImportState}
               onResetAll={handleResetAll}
             />
