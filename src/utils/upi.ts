@@ -43,9 +43,11 @@ export function getUpiAppLaunchUrl(app: UpiAppOption): string {
   const isAndroid = /android/i.test(ua);
 
   if (isAndroid && app.androidPackage) {
-    // Directly opens the app's launcher activity on Android Chrome / Edge / Brave
-    // without passing pre-filled payment parameters that apps may block.
-    return `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${app.androidPackage};end`;
+    // Chrome on Android only allows ACTION_VIEW + BROWSABLE intents from web pages.
+    // Every Indian UPI app registers scheme="upi" host="pay" as BROWSABLE.
+    // Using package= targets that exact app, and omitting S.browser_fallback_url
+    // prevents redirecting to the Google Play Store.
+    return `intent://pay#Intent;scheme=upi;package=${app.androidPackage};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end;`;
   }
 
   return app.iosScheme;

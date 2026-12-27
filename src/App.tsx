@@ -355,10 +355,42 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* Mobile navigation strip below header (keeps clear of Netlify bottom badge) */}
+        <nav
+          aria-label="Mobile navigation"
+          className="lg:hidden border-t border-hairline grid grid-cols-3 h-[46px]"
+        >
+          {(
+            [
+              { id: 'home', label: 'Home', Icon: Home },
+              { id: 'grid', label: 'Grid', Icon: Grid3X3 },
+              { id: 'settings', label: 'Settings', Icon: Settings },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center justify-center gap-1.5 min-h-[44px] text-xs border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${
+                  active
+                    ? 'text-brand border-brand font-semibold'
+                    : 'text-ink-muted border-transparent hover:text-ink font-medium'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.3 : 1.9} />
+                <span className="whitespace-nowrap">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 lg:py-8">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-16 lg:py-8">
         {/* Desktop Overview: Full 2-column dashboard + 365 grid */}
         {activeTab === 'home' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
@@ -445,40 +477,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Navigation (Fixed thumb-zone, 60px high) */}
-      <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/94 backdrop-blur-md border-t border-hairline pb-safe"
-      >
-        <div className="grid grid-cols-3 h-[58px]">
-          {(
-            [
-              { id: 'home', label: 'Home', Icon: Home },
-              { id: 'grid', label: 'Grid', Icon: Grid3X3 },
-              { id: 'settings', label: 'Settings', Icon: Settings },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${
-                  active ? 'text-brand' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
-                <span className={`text-[11px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>
-                  {label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
       {/* Payment / Receipt Sheet */}
       <PaymentSheet
         amount={selectedTile}
@@ -494,7 +492,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-40 sm:max-w-sm rounded-xl bg-ink text-white px-4 py-3 shadow-lg flex items-center justify-between gap-3 animate-sheet-up"
+          className="fixed top-[106px] lg:top-auto lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-40 sm:max-w-sm rounded-xl bg-ink text-white px-4 py-3 shadow-lg flex items-center justify-between gap-3 animate-sheet-up"
         >
           <span className="inline-flex items-center gap-2 text-xs font-medium min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
