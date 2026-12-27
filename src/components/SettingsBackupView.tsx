@@ -9,7 +9,7 @@ import {
 import { ParsedBackup, Save365State, SavingsSummary } from '../types';
 import { formatINR, parseBackupJson } from '../utils/savings';
 import { exportStateAsJsonFile } from '../utils/storage';
-import { phoneToUpiId, upiIdToPhone } from '../utils/upi';
+import { parseUpiRecipient, upiIdToPhone } from '../utils/upi';
 
 interface SettingsBackupViewProps {
   state: Save365State;
@@ -26,7 +26,7 @@ export function SettingsBackupView({
   onImportState,
   onResetAll,
 }: SettingsBackupViewProps) {
-  const [upiInput, setUpiInput] = useState(upiIdToPhone(state.upiId));
+  const [upiInput, setUpiInput] = useState(upiIdToPhone(state.upiId) || state.upiId);
   const [payeeInput, setPayeeInput] = useState(state.payeeName);
   const [upiError, setUpiError] = useState('');
   const [upiSavedToast, setUpiSavedToast] = useState(false);
@@ -45,13 +45,13 @@ export function SettingsBackupView({
 
   const handleUpiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = phoneToUpiId(upiInput);
+    const cleaned = parseUpiRecipient(upiInput);
     if (upiInput.trim() && !cleaned) {
-      setUpiError('Enter a valid 10-digit Indian mobile number.');
+      setUpiError('Enter a valid UPI ID or a 10-digit UPI Number.');
       return;
     }
     setUpiError('');
-    onSaveUpi(cleaned || (upiIdToPhone(state.upiId) ? '' : state.upiId), payeeInput.trim() || 'Save365 Vault');
+    onSaveUpi(cleaned, payeeInput.trim() || 'Save365 Vault');
     setUpiSavedToast(true);
     window.setTimeout(() => setUpiSavedToast(false), 2200);
   };
@@ -111,7 +111,8 @@ export function SettingsBackupView({
   const handleApplyRestore = (mode: 'replace' | 'merge') => {
     if (!pendingRestore) return;
     onImportState(pendingRestore.state, mode);
-    setUpiInput(upiIdToPhone(pendingRestore.state.upiId || state.upiId));
+    const restoredUpiId = pendingRestore.state.upiId || state.upiId;
+    setUpiInput(upiIdToPhone(restoredUpiId) || restoredUpiId);
     setPayeeInput(pendingRestore.state.payeeName || state.payeeName);
     setBackupMessage({
       type: 'success',
@@ -129,9 +130,9 @@ export function SettingsBackupView({
     <div className="space-y-5">
       {/* Savings recipient */}
       <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-ink">Savings phone number</h2>
+        <h2 className="text-base font-semibold text-ink">Savings recipient</h2>
         <p className="mt-1 text-xs text-ink-secondary">
-          Enter the mobile number registered as the UPI Number for your savings account.
+          Use a registered UPI Number or copy the UPI ID from your payment app.
         </p>
 
         <form onSubmit={handleUpiSubmit} className="mt-4 space-y-3.5">
@@ -140,18 +141,18 @@ export function SettingsBackupView({
               htmlFor="settings-upi-id"
               className="block text-xs font-medium text-ink-secondary mb-1.5"
             >
-              UPI-linked mobile number
+              UPI Number or UPI ID
             </label>
             <input
               id="settings-upi-id"
-              type="tel"
-              autoComplete="tel"
+              type="text"
+              autoComplete="off"
               value={upiInput}
               onChange={(e) => {
                 setUpiInput(e.target.value);
                 if (upiError) setUpiError('');
               }}
-              placeholder="10-digit mobile number"
+              placeholder="Mobile number or name@bank"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

@@ -157,9 +157,9 @@ export function DashboardSummary({
       {!upiId && (
         <div className="mt-5 pt-4 border-t border-hairline flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-ink">Add your savings phone number</p>
+            <p className="text-sm font-medium text-ink">Add your savings recipient</p>
             <p className="text-xs text-ink-secondary truncate">
-              Use the mobile number registered as your UPI Number
+              Use your registered UPI Number or UPI ID
             </p>
           </div>
           <button

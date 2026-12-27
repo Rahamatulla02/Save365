@@ -22,7 +22,7 @@ import {
   buildStandardUpiUri,
   isAndroidDevice,
   isValidUpiId,
-  phoneToUpiId,
+  parseUpiRecipient,
   upiIdToPhone,
   launchUpiPayment,
 } from '../utils/upi';
@@ -51,7 +51,7 @@ export function PaymentSheet({
   onMarkUnpaid,
 }: PaymentSheetProps) {
   const [editingUpi, setEditingUpi] = useState(false);
-  const [upiInput, setUpiInput] = useState(upiIdToPhone(upiId));
+  const [upiInput, setUpiInput] = useState(upiIdToPhone(upiId) || upiId);
   const [upiError, setUpiError] = useState('');
   const [launchedApp, setLaunchedApp] = useState<UpiAppId | null>(null);
   const [showQr, setShowQr] = useState(false);
@@ -63,7 +63,7 @@ export function PaymentSheet({
   const hasValidUpi = isValidUpiId(upiId);
 
   useEffect(() => {
-    setUpiInput(upiIdToPhone(upiId));
+    setUpiInput(upiIdToPhone(upiId) || upiId);
     setUpiError('');
     setEditingUpi(!upiId);
     setLaunchedApp(null);
@@ -108,9 +108,9 @@ export function PaymentSheet({
 
   const handleSaveInlineUpi = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = phoneToUpiId(upiInput);
+    const cleaned = parseUpiRecipient(upiInput);
     if (!cleaned) {
-      setUpiError('Enter a valid 10-digit Indian mobile number.');
+      setUpiError('Enter a valid UPI ID or a 10-digit UPI Number.');
       return;
     }
     setUpiError('');
@@ -121,7 +121,7 @@ export function PaymentSheet({
   const handleAppClick = (appId: UpiAppId) => {
     if (!hasValidUpi) {
       setEditingUpi(true);
-      setUpiError('Save your UPI-linked mobile number first.');
+      setUpiError('Save your UPI Number or UPI ID first.');
       return;
     }
     launchUpiPayment(appId, upiId, payeeName, amount);
@@ -267,7 +267,7 @@ export function PaymentSheet({
                   htmlFor="inline-upi-input"
                   className="text-xs font-medium text-ink-secondary"
                 >
-                  UPI-linked mobile number
+                  UPI Number or UPI ID
                 </label>
                 {hasValidUpi && !editingUpi && (
                   <button
@@ -286,14 +286,14 @@ export function PaymentSheet({
                   <div className="flex gap-2">
                     <input
                       id="inline-upi-input"
-                      type="tel"
-                      autoComplete="tel"
+                      type="text"
+                      autoComplete="off"
                       value={upiInput}
                       onChange={(e) => {
                         setUpiInput(e.target.value);
                         if (upiError) setUpiError('');
                       }}
-                      placeholder="10-digit mobile number"
+                      placeholder="Mobile number or name@bank"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
@@ -343,6 +343,12 @@ export function PaymentSheet({
                 </div>
               )}
             </div>
+
+            {upiIdToPhone(upiId) && !editingUpi && (
+              <p className="text-xs text-ink-secondary">
+                If your payment app can’t open this payment, tap Edit and enter the UPI ID shown in that app.
+              </p>
+            )}
 
             {/* UPI App Chooser */}
             <div>

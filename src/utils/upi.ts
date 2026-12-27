@@ -44,7 +44,7 @@ export const UPI_APPS: UpiAppOption[] = [
 ];
 
 // Validates standard Indian UPI VPA format (e.g. name@okaxis, 9876543210@ybl)
-const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9]{2,64}$/;
 
 export function isValidUpiId(value: string): boolean {
   return UPI_ID_REGEX.test(value.trim());
@@ -55,6 +55,10 @@ const UPI_PHONE_ALIAS = /^([6-9][0-9]{9})@mapper$/;
 export function phoneToUpiId(input: string): string {
   const number = input.trim().replace(/[\s()-]/g, '').replace(/^\+91/, '');
   return /^[6-9][0-9]{9}$/.test(number) ? `${number}@mapper` : '';
+}
+
+export function parseUpiRecipient(input: string): string {
+  return isValidUpiId(input) ? input.trim() : phoneToUpiId(input);
 }
 
 export function upiIdToPhone(upiId: string): string {
