@@ -22,6 +22,8 @@ import {
   buildStandardUpiUri,
   isAndroidDevice,
   isValidUpiId,
+  phoneToUpiId,
+  upiIdToPhone,
   launchUpiPayment,
 } from '../utils/upi';
 
@@ -49,7 +51,7 @@ export function PaymentSheet({
   onMarkUnpaid,
 }: PaymentSheetProps) {
   const [editingUpi, setEditingUpi] = useState(false);
-  const [upiInput, setUpiInput] = useState(upiId);
+  const [upiInput, setUpiInput] = useState(upiIdToPhone(upiId));
   const [upiError, setUpiError] = useState('');
   const [launchedApp, setLaunchedApp] = useState<UpiAppId | null>(null);
   const [showQr, setShowQr] = useState(false);
@@ -61,7 +63,7 @@ export function PaymentSheet({
   const hasValidUpi = isValidUpiId(upiId);
 
   useEffect(() => {
-    setUpiInput(upiId);
+    setUpiInput(upiIdToPhone(upiId));
     setUpiError('');
     setEditingUpi(!upiId);
     setLaunchedApp(null);
@@ -106,9 +108,9 @@ export function PaymentSheet({
 
   const handleSaveInlineUpi = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = upiInput.trim();
-    if (!isValidUpiId(cleaned)) {
-      setUpiError('Enter a valid UPI ID (for example: name@okaxis or 9876543210@ybl).');
+    const cleaned = phoneToUpiId(upiInput);
+    if (!cleaned) {
+      setUpiError('Enter a valid 10-digit Indian mobile number.');
       return;
     }
     setUpiError('');
@@ -119,7 +121,7 @@ export function PaymentSheet({
   const handleAppClick = (appId: UpiAppId) => {
     if (!hasValidUpi) {
       setEditingUpi(true);
-      setUpiError('Save your secondary UPI ID first to launch the payment app.');
+      setUpiError('Save your UPI-linked mobile number first.');
       return;
     }
     launchUpiPayment(appId, upiId, payeeName, amount);
@@ -132,7 +134,7 @@ export function PaymentSheet({
 
   const handleCopy = async (kind: 'upi' | 'link') => {
     const value =
-      kind === 'upi' ? upiId : buildStandardUpiUri(upiId, payeeName, amount);
+      kind === 'upi' ? (upiIdToPhone(upiId) || upiId) : buildStandardUpiUri(upiId, payeeName, amount);
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(kind);
@@ -210,9 +212,9 @@ export function PaymentSheet({
 
             {upiId && (
               <div className="pt-4 border-t border-hairline flex items-center justify-between gap-3">
-                <span className="text-xs text-ink-muted">Savings UPI ID</span>
+                <span className="text-xs text-ink-muted">Savings recipient</span>
                 <span className="font-mono text-xs font-medium text-ink truncate">
-                  {upiId}
+                  {upiIdToPhone(upiId) || upiId}
                 </span>
               </div>
             )}
@@ -258,14 +260,14 @@ export function PaymentSheet({
         ) : (
           /* UNPAID PAYMENT FLOW */
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Inline Secondary UPI ID Input / Summary */}
+            {/* Savings recipient */}
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <label
                   htmlFor="inline-upi-input"
                   className="text-xs font-medium text-ink-secondary"
                 >
-                  Paying to your secondary UPI ID
+                  UPI-linked mobile number
                 </label>
                 {hasValidUpi && !editingUpi && (
                   <button
@@ -284,13 +286,14 @@ export function PaymentSheet({
                   <div className="flex gap-2">
                     <input
                       id="inline-upi-input"
-                      type="text"
+                      type="tel"
+                      autoComplete="tel"
                       value={upiInput}
                       onChange={(e) => {
                         setUpiInput(e.target.value);
                         if (upiError) setUpiError('');
                       }}
-                      placeholder="yourname@okaxis"
+                      placeholder="10-digit mobile number"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
@@ -313,7 +316,7 @@ export function PaymentSheet({
                 <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-canvas border border-hairline">
                   <div className="min-w-0">
                     <p className="font-mono text-sm font-medium text-ink truncate">
-                      {upiId}
+                      {upiIdToPhone(upiId) || upiId}
                     </p>
                     <p className="text-[11px] text-ink-muted truncate">
                       Note: Save365 Challenge - Rs {amount}
@@ -323,7 +326,7 @@ export function PaymentSheet({
                     type="button"
                     onClick={() => handleCopy('upi')}
                     className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    aria-label="Copy UPI ID"
+                    aria-label="Copy savings recipient"
                   >
                     {copiedKey === 'upi' ? (
                       <>
@@ -414,12 +417,12 @@ export function PaymentSheet({
                 <div className="mt-3 pt-4 border-t border-hairline flex flex-col items-center text-center animate-fade-in">
                   <img
                     src={qrDataUrl}
-                    alt={`UPI QR code for ${formatINR(amount)} to ${upiId}`}
+                    alt={`UPI QR code for ${formatINR(amount)} to ${upiIdToPhone(upiId) || upiId}`}
                     className="w-44 h-44 rounded-xl border border-hairline bg-white p-2"
                     referrerPolicy="no-referrer"
                   />
                   <p className="mt-2 text-xs text-ink-secondary">
-                    Scan with any UPI app to pay{' '}
+                    Scan with a compatible UPI app to pay{' '}
                     <span className="font-mono font-semibold text-ink">
                       {formatINR(amount)}
                     </span>
