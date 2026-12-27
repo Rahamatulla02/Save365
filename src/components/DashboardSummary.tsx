@@ -1,18 +1,14 @@
-import { Flame, ArrowRight, CheckCircle2, CalendarDays } from 'lucide-react';
+import { Flame, CheckCircle2, CalendarDays } from 'lucide-react';
 import { SavingsSummary } from '../types';
 import { TOTAL_GOAL, TOTAL_TILES, formatINR, formatDisplayDate, getAppLabel } from '../utils/savings';
 
 interface DashboardSummaryProps {
   summary: SavingsSummary;
-  upiId: string;
-  onOpenSettings: () => void;
   onSelectTile: (amount: number) => void;
 }
 
 export function DashboardSummary({
   summary,
-  upiId,
-  onOpenSettings,
   onSelectTile,
 }: DashboardSummaryProps) {
   const ringSize = 84;
@@ -152,26 +148,6 @@ export function DashboardSummary({
           </p>
         </div>
       </div>
-
-      {/* Inline secondary UPI prompt if not configured yet */}
-      {!upiId && (
-        <div className="mt-5 pt-4 border-t border-hairline flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-ink">Add your savings phone number</p>
-            <p className="text-xs text-ink-secondary truncate">
-              Use the mobile number registered as your UPI Number
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="shrink-0 min-h-[40px] px-3.5 rounded-lg bg-brand-soft text-brand text-xs font-semibold hover:bg-brand-border/40 transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            Set up
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Recent payments log (compact hairline list) */}
       {summary.recentPayments.length > 0 && (

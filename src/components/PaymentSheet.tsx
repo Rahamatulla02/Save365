@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import {
-  Check,
   CheckCircle2,
-  Copy,
   ExternalLink,
-  Pencil,
-  QrCode,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -17,24 +12,13 @@ import {
   formatINR,
   getAppLabel,
 } from '../utils/savings';
-import {
-  UPI_APPS,
-  buildStandardUpiUri,
-  isAndroidDevice,
-  isValidUpiId,
-  phoneToUpiId,
-  upiIdToPhone,
-  launchUpiPayment,
-} from '../utils/upi';
+import { UPI_APPS } from '../utils/upi';
 
 interface PaymentSheetProps {
   amount: number | null;
   paidRecord: PaidTileRecord | null;
-  upiId: string;
-  payeeName: string;
   preferredApp: UpiAppId | null;
   onClose: () => void;
-  onSaveUpiId: (upiId: string, payeeName?: string) => void;
   onMarkPaid: (amount: number, app: PaidTileRecord['app']) => void;
   onMarkUnpaid: (amount: number) => void;
 }
@@ -42,58 +26,18 @@ interface PaymentSheetProps {
 export function PaymentSheet({
   amount,
   paidRecord,
-  upiId,
-  payeeName,
   preferredApp,
   onClose,
-  onSaveUpiId,
   onMarkPaid,
   onMarkUnpaid,
 }: PaymentSheetProps) {
-  const [editingUpi, setEditingUpi] = useState(false);
-  const [upiInput, setUpiInput] = useState(upiIdToPhone(upiId));
-  const [upiError, setUpiError] = useState('');
-  const [launchedApp, setLaunchedApp] = useState<UpiAppId | null>(null);
-  const [showQr, setShowQr] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [copiedKey, setCopiedKey] = useState<'upi' | 'link' | null>(null);
+  const [selectedApp, setSelectedApp] = useState<UpiAppId | null>(null);
   const [confirmingUndo, setConfirmingUndo] = useState(false);
 
-  const isAndroid = isAndroidDevice();
-  const hasValidUpi = isValidUpiId(upiId);
-
   useEffect(() => {
-    setUpiInput(upiIdToPhone(upiId));
-    setUpiError('');
-    setEditingUpi(!upiId);
-    setLaunchedApp(null);
-    setShowQr(false);
+    setSelectedApp(null);
     setConfirmingUndo(false);
-    setCopiedKey(null);
-  }, [amount, upiId]);
-
-  useEffect(() => {
-    if (!amount || !hasValidUpi || !showQr) {
-      setQrDataUrl('');
-      return;
-    }
-    const uri = buildStandardUpiUri(upiId, payeeName, amount);
-    let active = true;
-    QRCode.toDataURL(uri, {
-      width: 240,
-      margin: 2,
-      color: { dark: '#10211B', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [amount, hasValidUpi, payeeName, showQr, upiId]);
+  }, [amount]);
 
   useEffect(() => {
     if (amount === null) return;
@@ -105,48 +49,6 @@ export function PaymentSheet({
   }, [amount, onClose]);
 
   if (amount === null) return null;
-
-  const handleSaveInlineUpi = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = phoneToUpiId(upiInput);
-    if (!cleaned) {
-      setUpiError('Enter a valid 10-digit Indian mobile number.');
-      return;
-    }
-    setUpiError('');
-    onSaveUpiId(cleaned);
-    setEditingUpi(false);
-  };
-
-  const handleAppClick = (appId: UpiAppId) => {
-    if (!hasValidUpi) {
-      setEditingUpi(true);
-      setUpiError('Save your UPI-linked mobile number first.');
-      return;
-    }
-    launchUpiPayment(appId, upiId, payeeName, amount);
-    setLaunchedApp(appId);
-    if (!isAndroid) {
-      // On desktop browsers, automatically reveal the scannable QR code so the user can pay from their phone.
-      setShowQr(true);
-    }
-  };
-
-  const handleCopy = async (kind: 'upi' | 'link') => {
-    const value =
-      kind === 'upi' ? (upiIdToPhone(upiId) || upiId) : buildStandardUpiUri(upiId, payeeName, amount);
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(kind);
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
-  const launchedAppName = launchedApp
-    ? UPI_APPS.find((a) => a.id === launchedApp)?.name ?? 'your UPI app'
-    : '';
 
   return (
     <div
@@ -210,15 +112,6 @@ export function PaymentSheet({
               </div>
             </div>
 
-            {upiId && (
-              <div className="pt-4 border-t border-hairline flex items-center justify-between gap-3">
-                <span className="text-xs text-ink-muted">Savings recipient</span>
-                <span className="font-mono text-xs font-medium text-ink truncate">
-                  {upiIdToPhone(upiId) || upiId}
-                </span>
-              </div>
-            )}
-
             <div className="pt-4 border-t border-hairline">
               {!confirmingUndo ? (
                 <button
@@ -260,90 +153,6 @@ export function PaymentSheet({
         ) : (
           /* UNPAID PAYMENT FLOW */
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Savings recipient */}
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <label
-                  htmlFor="inline-upi-input"
-                  className="text-xs font-medium text-ink-secondary"
-                >
-                  UPI-linked mobile number
-                </label>
-                {hasValidUpi && !editingUpi && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingUpi(true)}
-                    className="text-xs font-medium text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Pencil className="w-3 h-3" />
-                    Edit
-                  </button>
-                )}
-              </div>
-
-              {editingUpi ? (
-                <form onSubmit={handleSaveInlineUpi} className="space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      id="inline-upi-input"
-                      type="tel"
-                      autoComplete="tel"
-                      value={upiInput}
-                      onChange={(e) => {
-                        setUpiInput(e.target.value);
-                        if (upiError) setUpiError('');
-                      }}
-                      placeholder="10-digit mobile number"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-hairline bg-canvas/50 font-mono text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-medium hover:bg-ink/90 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Save
-                    </button>
-                  </div>
-                  {upiError && (
-                    <p className="text-xs text-red-600" role="alert">
-                      {upiError}
-                    </p>
-                  )}
-                </form>
-              ) : (
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-canvas border border-hairline">
-                  <div className="min-w-0">
-                    <p className="font-mono text-sm font-medium text-ink truncate">
-                      {upiIdToPhone(upiId) || upiId}
-                    </p>
-                    <p className="text-[11px] text-ink-muted truncate">
-                      Note: Save365 Challenge - Rs {amount}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('upi')}
-                    className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    aria-label="Copy savings recipient"
-                  >
-                    {copiedKey === 'upi' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-brand" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
-
             {/* UPI App Chooser */}
             <div>
               <p className="text-xs font-medium text-ink-secondary mb-2.5">
@@ -352,15 +161,15 @@ export function PaymentSheet({
               <div className="grid grid-cols-2 gap-2.5">
                 {UPI_APPS.map((app) => {
                   const isPreferred = preferredApp === app.id;
-                  const isLaunched = launchedApp === app.id;
+                  const isSelected = selectedApp === app.id;
 
                   return (
-                    <button
+                    <a
                       key={app.id}
-                      type="button"
-                      onClick={() => handleAppClick(app.id)}
+                      href={app.launchUrl}
+                      onClick={() => setSelectedApp(app.id)}
                       className={`min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                        isLaunched
+                        isSelected
                           ? 'border-brand bg-brand-soft'
                           : isPreferred
                             ? 'border-brand-border bg-surface hover:border-brand'
@@ -373,84 +182,30 @@ export function PaymentSheet({
                           {app.name}
                         </span>
                         <span className="block text-[11px] text-ink-muted truncate">
-                          {isLaunched ? 'Launched' : isPreferred ? 'Last used' : app.id === 'other' ? 'Any UPI app' : 'Direct link'}
+                          {isPreferred ? 'Last used' : app.subtitle}
                         </span>
                       </div>
                       <ExternalLink className="w-3.5 h-3.5 text-ink-muted shrink-0" />
-                    </button>
+                    </a>
                   );
                 })}
               </div>
 
-              {/* Optional on-device QR toggle */}
-              {hasValidUpi && (
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowQr((prev) => !prev)}
-                    className="min-h-[38px] text-xs font-medium text-ink-secondary hover:text-ink inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    {showQr ? 'Hide UPI QR code' : 'Show UPI QR code'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('link')}
-                    className="min-h-[38px] text-xs font-medium text-ink-secondary hover:text-ink inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedKey === 'link' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-brand" />
-                        Link copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy UPI link
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-
-              {showQr && hasValidUpi && qrDataUrl && (
-                <div className="mt-3 pt-4 border-t border-hairline flex flex-col items-center text-center animate-fade-in">
-                  <img
-                    src={qrDataUrl}
-                    alt={`UPI QR code for ${formatINR(amount)} to ${upiIdToPhone(upiId) || upiId}`}
-                    className="w-44 h-44 rounded-xl border border-hairline bg-white p-2"
-                    referrerPolicy="no-referrer"
-                  />
-                  <p className="mt-2 text-xs text-ink-secondary">
-                    Scan with a compatible UPI app to pay{' '}
-                    <span className="font-mono font-semibold text-ink">
-                      {formatINR(amount)}
-                    </span>
-                  </p>
-                </div>
-              )}
             </div>
 
-            {/* Confirmation CTA after returning from UPI app */}
+            {/* Manual payment confirmation */}
             <div className="pt-4 border-t border-hairline space-y-2.5">
-              {launchedApp ? (
-                <p className="text-xs text-brand font-medium text-center">
-                  Returned from {launchedAppName}? Confirm below to mark {formatINR(amount)} as paid.
-                </p>
-              ) : (
-                <p className="text-xs text-ink-muted text-center">
-                  Already transferred {formatINR(amount)}? Mark it paid directly below.
-                </p>
-              )}
-
+              <p className="text-xs text-ink-muted text-center">
+                Transfer {formatINR(amount)} in your UPI app, then mark it paid here.
+              </p>
               <button
                 type="button"
                 onClick={() => {
-                  onMarkPaid(amount, launchedApp ?? (showQr ? 'qr' : 'manual'));
+                  onMarkPaid(amount, selectedApp ?? 'manual');
                   onClose();
                 }}
                 className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
-                  launchedApp
+                  selectedApp
                     ? 'bg-brand text-white hover:bg-brand-hover'
                     : 'bg-ink text-white hover:bg-ink/90'
                 }`}
