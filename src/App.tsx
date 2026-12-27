@@ -64,15 +64,6 @@ export default function App() {
 
   const summary = useMemo(() => computeSummary(state), [state]);
 
-  const handleSaveUpi = useCallback((upiId: string, payeeName?: string) => {
-    setState((prev) => ({
-      ...prev,
-      upiId,
-      payeeName: payeeName !== undefined ? payeeName : prev.payeeName,
-      updatedAt: new Date().toISOString(),
-    }));
-  }, []);
-
   const handleMarkPaid = useCallback(
     (amount: number, app: PaidTileRecord['app']) => {
       const nowIso = new Date().toISOString();
@@ -225,7 +216,7 @@ export default function App() {
               [
                 { id: 'home', label: 'Overview' },
                 { id: 'grid', label: '365 Grid' },
-                { id: 'settings', label: 'UPI & Backup' },
+                { id: 'settings', label: 'Backup' },
               ] as const
             ).map((item) => {
               const active = activeTab === item.id;
@@ -268,8 +259,6 @@ export default function App() {
             <div className="lg:col-span-5 space-y-5">
               <DashboardSummary
                 summary={summary}
-                upiId={state.upiId}
-                onOpenSettings={() => setActiveTab('settings')}
                 onSelectTile={setSelectedTile}
               />
 
@@ -329,7 +318,6 @@ export default function App() {
             <SettingsBackupView
               state={state}
               summary={summary}
-              onSaveUpi={handleSaveUpi}
               onImportState={handleImportState}
               onResetAll={handleResetAll}
             />
@@ -375,11 +363,8 @@ export default function App() {
       <PaymentSheet
         amount={selectedTile}
         paidRecord={activePaidRecord}
-        upiId={state.upiId}
-        payeeName={state.payeeName}
         preferredApp={state.preferredApp}
         onClose={() => setSelectedTile(null)}
-        onSaveUpiId={(upiId) => handleSaveUpi(upiId)}
         onMarkPaid={handleMarkPaid}
         onMarkUnpaid={handleMarkUnpaid}
       />

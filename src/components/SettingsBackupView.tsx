@@ -9,12 +9,10 @@ import {
 import { ParsedBackup, Save365State, SavingsSummary } from '../types';
 import { formatINR, parseBackupJson } from '../utils/savings';
 import { exportStateAsJsonFile } from '../utils/storage';
-import { parseUpiRecipient, upiIdToPhone } from '../utils/upi';
 
 interface SettingsBackupViewProps {
   state: Save365State;
   summary: SavingsSummary;
-  onSaveUpi: (upiId: string, payeeName: string) => void;
   onImportState: (backup: Save365State, mode: 'replace' | 'merge') => void;
   onResetAll: () => void;
 }
@@ -22,14 +20,9 @@ interface SettingsBackupViewProps {
 export function SettingsBackupView({
   state,
   summary,
-  onSaveUpi,
   onImportState,
   onResetAll,
 }: SettingsBackupViewProps) {
-  const [upiInput, setUpiInput] = useState(upiIdToPhone(state.upiId) || state.upiId);
-  const [payeeInput, setPayeeInput] = useState(state.payeeName);
-  const [upiError, setUpiError] = useState('');
-  const [upiSavedToast, setUpiSavedToast] = useState(false);
 
   const [backupMessage, setBackupMessage] = useState<{
     type: 'success' | 'error';
@@ -43,18 +36,6 @@ export function SettingsBackupView({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleUpiSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = parseUpiRecipient(upiInput);
-    if (upiInput.trim() && !cleaned) {
-      setUpiError('Enter a valid UPI ID or a 10-digit UPI Number.');
-      return;
-    }
-    setUpiError('');
-    onSaveUpi(cleaned, payeeInput.trim() || 'Save365 Vault');
-    setUpiSavedToast(true);
-    window.setTimeout(() => setUpiSavedToast(false), 2200);
-  };
 
   const handleExportDownload = () => {
     const filename = exportStateAsJsonFile(state);
@@ -111,9 +92,6 @@ export function SettingsBackupView({
   const handleApplyRestore = (mode: 'replace' | 'merge') => {
     if (!pendingRestore) return;
     onImportState(pendingRestore.state, mode);
-    const restoredUpiId = pendingRestore.state.upiId || state.upiId;
-    setUpiInput(upiIdToPhone(restoredUpiId) || restoredUpiId);
-    setPayeeInput(pendingRestore.state.payeeName || state.payeeName);
     setBackupMessage({
       type: 'success',
       text:
@@ -128,85 +106,13 @@ export function SettingsBackupView({
 
   return (
     <div className="space-y-5">
-      {/* Savings recipient */}
-      <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-ink">Savings recipient</h2>
-        <p className="mt-1 text-xs text-ink-secondary">
-          Use a registered UPI Number or copy the UPI ID from your payment app.
-        </p>
-
-        <form onSubmit={handleUpiSubmit} className="mt-4 space-y-3.5">
-          <div>
-            <label
-              htmlFor="settings-upi-id"
-              className="block text-xs font-medium text-ink-secondary mb-1.5"
-            >
-              UPI Number or UPI ID
-            </label>
-            <input
-              id="settings-upi-id"
-              type="text"
-              autoComplete="off"
-              value={upiInput}
-              onChange={(e) => {
-                setUpiInput(e.target.value);
-                if (upiError) setUpiError('');
-              }}
-              placeholder="Mobile number or name@bank"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-hairline bg-canvas/50 font-mono text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="settings-payee-name"
-              className="block text-xs font-medium text-ink-secondary mb-1.5"
-            >
-              Payee label (shown in UPI app)
-            </label>
-            <input
-              id="settings-payee-name"
-              type="text"
-              value={payeeInput}
-              onChange={(e) => setPayeeInput(e.target.value)}
-              placeholder="Save365 Vault"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-hairline bg-canvas/50 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
-            />
-          </div>
-
-          {upiError && (
-            <p className="text-xs text-red-600" role="alert">
-              {upiError}
-            </p>
-          )}
-
-          <div className="flex items-center gap-3 pt-1">
-            <button
-              type="submit"
-              className="min-h-[44px] px-5 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-hover transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              Save UPI Details
-            </button>
-            {upiSavedToast && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-brand animate-fade-in">
-                <Check className="w-4 h-4" />
-                Saved locally
-              </span>
-            )}
-          </div>
-        </form>
-      </section>
-
       {/* 2. Backup & Restore (JSON) */}
       <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-ink">Backup & Restore</h2>
             <p className="mt-1 text-xs text-ink-secondary">
-              All progress, streaks, and your savings recipient stay on this device. Export a JSON file before switching phones.
+              All progress, and streaks stay on this device. Export a JSON file before switching phones.
             </p>
           </div>
         </div>
@@ -300,8 +206,7 @@ export function SettingsBackupView({
             <div>
               <p className="text-sm font-semibold text-ink">Ready to restore</p>
               <p className="mt-0.5 text-xs text-ink-secondary tabular-nums">
-                Backup contains {pendingRestore.paidCount} paid tiles ({formatINR(pendingRestore.totalSaved)})
-                {pendingRestore.state.upiId ? ` · Recipient: ${upiIdToPhone(pendingRestore.state.upiId) || pendingRestore.state.upiId}` : ''}.
+                Backup contains {pendingRestore.paidCount} paid tiles ({formatINR(pendingRestore.totalSaved)}).
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
