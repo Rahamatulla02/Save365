@@ -1,4 +1,4 @@
-import { UpiAppId } from '../types';
+import type { UpiAppId } from '../types';
 
 export interface UpiAppOption {
   id: UpiAppId;
@@ -48,6 +48,17 @@ const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
 export function isValidUpiId(value: string): boolean {
   return UPI_ID_REGEX.test(value.trim());
+}
+
+const UPI_PHONE_ALIAS = /^([6-9][0-9]{9})@mapper$/;
+
+export function phoneToUpiId(input: string): string {
+  const number = input.trim().replace(/[\s()-]/g, '').replace(/^\+91/, '');
+  return /^[6-9][0-9]{9}$/.test(number) ? `${number}@mapper` : '';
+}
+
+export function upiIdToPhone(upiId: string): string {
+  return UPI_PHONE_ALIAS.exec(upiId)?.[1] ?? '';
 }
 
 export function isAndroidDevice(): boolean {

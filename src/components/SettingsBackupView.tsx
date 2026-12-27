@@ -9,7 +9,7 @@ import {
 import { ParsedBackup, Save365State, SavingsSummary } from '../types';
 import { formatINR, parseBackupJson } from '../utils/savings';
 import { exportStateAsJsonFile } from '../utils/storage';
-import { isValidUpiId } from '../utils/upi';
+import { phoneToUpiId, upiIdToPhone } from '../utils/upi';
 
 interface SettingsBackupViewProps {
   state: Save365State;
@@ -26,7 +26,7 @@ export function SettingsBackupView({
   onImportState,
   onResetAll,
 }: SettingsBackupViewProps) {
-  const [upiInput, setUpiInput] = useState(state.upiId);
+  const [upiInput, setUpiInput] = useState(upiIdToPhone(state.upiId));
   const [payeeInput, setPayeeInput] = useState(state.payeeName);
   const [upiError, setUpiError] = useState('');
   const [upiSavedToast, setUpiSavedToast] = useState(false);
@@ -45,13 +45,13 @@ export function SettingsBackupView({
 
   const handleUpiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = upiInput.trim();
-    if (cleaned && !isValidUpiId(cleaned)) {
-      setUpiError('Please enter a valid UPI ID (e.g. name@okaxis or 9876543210@ybl).');
+    const cleaned = phoneToUpiId(upiInput);
+    if (upiInput.trim() && !cleaned) {
+      setUpiError('Enter a valid 10-digit Indian mobile number.');
       return;
     }
     setUpiError('');
-    onSaveUpi(cleaned, payeeInput.trim() || 'Save365 Vault');
+    onSaveUpi(cleaned || (upiIdToPhone(state.upiId) ? '' : state.upiId), payeeInput.trim() || 'Save365 Vault');
     setUpiSavedToast(true);
     window.setTimeout(() => setUpiSavedToast(false), 2200);
   };
@@ -111,7 +111,7 @@ export function SettingsBackupView({
   const handleApplyRestore = (mode: 'replace' | 'merge') => {
     if (!pendingRestore) return;
     onImportState(pendingRestore.state, mode);
-    setUpiInput(pendingRestore.state.upiId || state.upiId);
+    setUpiInput(upiIdToPhone(pendingRestore.state.upiId || state.upiId));
     setPayeeInput(pendingRestore.state.payeeName || state.payeeName);
     setBackupMessage({
       type: 'success',
@@ -127,11 +127,11 @@ export function SettingsBackupView({
 
   return (
     <div className="space-y-5">
-      {/* 1. Secondary UPI ID Configuration */}
+      {/* Savings recipient */}
       <section className="bg-surface border border-hairline rounded-2xl p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-ink">Savings UPI ID</h2>
+        <h2 className="text-base font-semibold text-ink">Savings phone number</h2>
         <p className="mt-1 text-xs text-ink-secondary">
-          Enter the secondary UPI ID where your daily savings should go. It stays saved locally on this device and pre-fills every UPI payment.
+          Enter the mobile number registered as the UPI Number for your savings account.
         </p>
 
         <form onSubmit={handleUpiSubmit} className="mt-4 space-y-3.5">
@@ -140,17 +140,18 @@ export function SettingsBackupView({
               htmlFor="settings-upi-id"
               className="block text-xs font-medium text-ink-secondary mb-1.5"
             >
-              Secondary UPI ID (VPA)
+              UPI-linked mobile number
             </label>
             <input
               id="settings-upi-id"
-              type="text"
+              type="tel"
+              autoComplete="tel"
               value={upiInput}
               onChange={(e) => {
                 setUpiInput(e.target.value);
                 if (upiError) setUpiError('');
               }}
-              placeholder="yourname@okaxis"
+              placeholder="10-digit mobile number"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -204,7 +205,7 @@ export function SettingsBackupView({
           <div>
             <h2 className="text-base font-semibold text-ink">Backup & Restore</h2>
             <p className="mt-1 text-xs text-ink-secondary">
-              All progress, streaks, and your UPI ID stay on this device. Export a JSON file before switching phones.
+              All progress, streaks, and your savings recipient stay on this device. Export a JSON file before switching phones.
             </p>
           </div>
         </div>
@@ -299,7 +300,7 @@ export function SettingsBackupView({
               <p className="text-sm font-semibold text-ink">Ready to restore</p>
               <p className="mt-0.5 text-xs text-ink-secondary tabular-nums">
                 Backup contains {pendingRestore.paidCount} paid tiles ({formatINR(pendingRestore.totalSaved)})
-                {pendingRestore.state.upiId ? ` · UPI ID: ${pendingRestore.state.upiId}` : ''}.
+                {pendingRestore.state.upiId ? ` · Recipient: ${upiIdToPhone(pendingRestore.state.upiId) || pendingRestore.state.upiId}` : ''}.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
