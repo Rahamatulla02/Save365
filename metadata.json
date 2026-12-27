@@ -1,0 +1,6 @@
+{
+  "name": "Save365",
+  "description": "₹1 to ₹365 daily savings challenge tracker targeting ₹66,795 with smart amount picker, direct UPI deep links, daily streak tracking, and offline JSON backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
