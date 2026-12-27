@@ -38,8 +38,11 @@ function formatAuthError(error: unknown): string {
       return 'Sign-in was cancelled. Try again when ready.';
     case 'auth/popup-blocked':
       return 'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not yet authorized in Firebase Authentication. Add your Netlify domain under Authorized domains in the Firebase Console.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return `Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains, then try signing in again.`;
+    }
     case 'auth/network-request-failed':
       return 'Network error during sign-in. Check your connection and try again.';
     default:
