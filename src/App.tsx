@@ -28,10 +28,10 @@ import { SmartPicker } from './components/SmartPicker';
 import { SavingsGrid } from './components/SavingsGrid';
 import { PaymentSheet } from './components/PaymentSheet';
 import { SettingsBackupView } from './components/SettingsBackupView';
+import { MilestoneBadges, MILESTONES } from './components/MilestoneBadges';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useAuth } from './context/AuthContext';
 import {
-  removePaidTileFromCloud,
   replaceCloudProgress,
   savePaidTileToCloud,
   syncOnSignIn,
@@ -46,10 +46,7 @@ export default function App() {
   const [suggestedAmount, setSuggestedAmount] = useState<number | null>(null);
   const [highlightedAmount, setHighlightedAmount] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [toast, setToast] = useState<{
-    text: string;
-    undoAmount?: number;
-  } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<Save365State>(state);
   const lastSyncedUidRef = useRef<string | null>(null);
@@ -61,9 +58,9 @@ export default function App() {
     saveStateToStorage(state);
   }, [state]);
 
-  const showToast = useCallback((text: string, undoAmount?: number) => {
+  const showToast = useCallback((text: string) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setToast({ text, undoAmount });
+    setToast(text);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
     }, 3500);
@@ -118,6 +115,18 @@ export default function App() {
     showToast('Signed out — progress stays saved locally');
   }, [signOut, showToast]);
 
+  const handleSaveUpiId = useCallback(
+    (upiId: string) => {
+      setState((prev) => ({
+        ...prev,
+        upiId,
+        updatedAt: new Date().toISOString(),
+      }));
+      showToast('Savings UPI ID saved locally');
+    },
+    [showToast]
+  );
+
   const summary = useMemo(() => computeSummary(state), [state]);
 
   const handleMarkPaid = useCallback(
@@ -167,36 +176,19 @@ export default function App() {
       setSuggestedAmount((curr) => (curr === amount ? null : curr));
       setHighlightedAmount((curr) => (curr === amount ? null : curr));
 
-      showToast(`${formatINR(amount)} marked as paid`, amount);
-    },
-    [showToast, user]
-  );
+      // Celebrate when a payment crosses a new milestone threshold
+      const prevTotal = Object.values(prev.paidTiles).reduce((s, r) => s + r.amount, 0);
+      const nextTotal = prevTotal + (prev.paidTiles[String(amount)] ? 0 : amount);
+      const newlyUnlocked = MILESTONES.filter(
+        (m) => prevTotal < m.targetAmount && nextTotal >= m.targetAmount
+      );
+      const latestMilestone = newlyUnlocked[newlyUnlocked.length - 1];
 
-  const handleMarkUnpaid = useCallback(
-    (amount: number) => {
-      const prev = stateRef.current;
-      const nextPaidTiles = { ...prev.paidTiles };
-      delete nextPaidTiles[String(amount)];
-
-      setState({
-        ...prev,
-        paidTiles: nextPaidTiles,
-        updatedAt: new Date().toISOString(),
-      });
-
-      if (user) {
-        void removePaidTileFromCloud(
-          user,
-          amount,
-          nextPaidTiles,
-          prev.bestStreak,
-          prev.preferredApp
-        ).catch(() => {
-          showToast('Updated locally — cloud sync will retry');
-        });
-      }
-
-      showToast(`${formatINR(amount)} moved back to unpaid`);
+      showToast(
+        latestMilestone
+          ? `Milestone unlocked: ${latestMilestone.percent}% ${latestMilestone.title}!`
+          : `${formatINR(amount)} marked as paid`
+      );
     },
     [showToast, user]
   );
@@ -393,9 +385,33 @@ export default function App() {
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-16 lg:py-8">
         {/* Desktop Overview: Full 2-column dashboard + 365 grid */}
         {activeTab === 'home' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-            <div className="lg:col-span-5 space-y-5">
-              <DashboardSummary
+          <div className="space-y-6">
+            {/* Editorial intro header explaining Save365 and how it helps */}
+            <section
+              aria-label="About Save365"
+              className="pb-5 lg:pb-6 border-b border-hairline flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-8"
+            >
+              <div className="max-w-2xl">
+                <h1 className="text-2xl sm:text-[28px] lg:text-[32px] font-bold tracking-tight text-ink leading-[1.18] [text-wrap:balance]">
+                  Save ₹1 to ₹365 a day. Reach ₹66,795 in a year.
+                </h1>
+                <p className="mt-2 text-sm sm:text-[15px] text-ink-secondary leading-relaxed max-w-[62ch]">
+                  Save365 turns a big yearly savings goal into flexible daily wins. Save a smaller amount on tight days and a bigger one when you can—each paid tile stays checked off permanently and builds your streak.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-ink-muted shrink-0">
+                <span>1. Pick an unpaid tile</span>
+                <span aria-hidden="true">·</span>
+                <span>2. Transfer via UPI</span>
+                <span aria-hidden="true">·</span>
+                <span>3. Track & sync streak</span>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+              <div className="lg:col-span-5 space-y-5">
+                <DashboardSummary
                 summary={summary}
                 onSelectTile={setSelectedTile}
                 user={user}
@@ -416,6 +432,8 @@ export default function App() {
                 onPayAmount={setSelectedTile}
                 onLocateInGrid={handleLocateInGrid}
               />
+
+              <MilestoneBadges totalSaved={summary.totalSaved} />
 
               {/* Mobile preview shortcut to full grid */}
               <div className="lg:hidden bg-surface border border-hairline rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -443,6 +461,7 @@ export default function App() {
                 onClearHighlight={() => setHighlightedAmount(null)}
                 onSelectTile={setSelectedTile}
               />
+            </div>
             </div>
           </div>
         )}
@@ -481,10 +500,12 @@ export default function App() {
       <PaymentSheet
         amount={selectedTile}
         paidRecord={activePaidRecord}
+        upiId={state.upiId}
+        payeeName={state.payeeName}
         preferredApp={state.preferredApp}
         onClose={() => setSelectedTile(null)}
+        onSaveUpiId={handleSaveUpiId}
         onMarkPaid={handleMarkPaid}
-        onMarkUnpaid={handleMarkUnpaid}
       />
 
       {/* Non-intrusive Action Toast */}
@@ -496,30 +517,16 @@ export default function App() {
         >
           <span className="inline-flex items-center gap-2 text-xs font-medium min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="truncate">{toast.text}</span>
+            <span className="truncate">{toast}</span>
           </span>
-          <div className="flex items-center gap-2 shrink-0">
-            {toast.undoAmount !== undefined && (
-              <button
-                type="button"
-                onClick={() => {
-                  handleMarkUnpaid(toast.undoAmount!);
-                  setToast(null);
-                }}
-                className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer whitespace-nowrap"
-              >
-                Undo
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="text-white/60 hover:text-white cursor-pointer"
-              aria-label="Dismiss notification"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-white/60 hover:text-white cursor-pointer shrink-0"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 

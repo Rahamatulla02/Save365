@@ -12,21 +12,21 @@ export const UPI_APPS: UpiAppOption[] = [
   {
     id: 'gpay',
     name: 'Google Pay',
-    subtitle: 'Open Google Pay',
+    subtitle: 'Open payment page',
     androidPackage: 'com.google.android.apps.nbu.paisa.user',
     iosScheme: 'tez://upi/pay',
   },
   {
     id: 'phonepe',
     name: 'PhonePe',
-    subtitle: 'Open PhonePe',
+    subtitle: 'Open payment page',
     androidPackage: 'com.phonepe.app',
     iosScheme: 'phonepe://pay',
   },
   {
     id: 'paytm',
     name: 'Paytm',
-    subtitle: 'Open Paytm',
+    subtitle: 'Open payment page',
     androidPackage: 'net.one97.paytm',
     iosScheme: 'paytmmp://pay',
   },
@@ -38,27 +38,58 @@ export const UPI_APPS: UpiAppOption[] = [
   },
 ];
 
-export function getUpiAppLaunchUrl(app: UpiAppOption): string {
+// Validates standard Indian UPI VPA format (e.g. name@okaxis, 9876543210@ybl)
+const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+
+export function isValidUpiId(value: string): boolean {
+  return UPI_ID_REGEX.test(value.trim());
+}
+
+export function buildUpiQueryParams(
+  upiId: string,
+  payeeName: string,
+  amount: number
+): string {
+  const cleanName = payeeName.trim() || 'Save365 Vault';
+  const note = `Save365 Day ${amount}`;
+  const params = new URLSearchParams({
+    pa: upiId.trim(),
+    pn: cleanName,
+    am: amount.toFixed(2),
+    cu: 'INR',
+    tn: note,
+  });
+  return params.toString().replace(/\+/g, '%20');
+}
+
+export function buildStandardUpiUri(
+  upiId: string,
+  payeeName: string,
+  amount: number
+): string {
+  return `upi://pay?${buildUpiQueryParams(upiId, payeeName, amount)}`;
+}
+
+export function getUpiAppLaunchUrl(
+  app: UpiAppOption,
+  upiId: string,
+  payeeName: string,
+  amount: number
+): string {
+  const query = buildUpiQueryParams(upiId, payeeName, amount);
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isAndroid = /android/i.test(ua);
 
   if (isAndroid && app.androidPackage) {
-    // Chrome on Android only allows ACTION_VIEW + BROWSABLE intents from web pages.
-    // Every Indian UPI app registers scheme="upi" host="pay" as BROWSABLE.
-    // Using package= targets that exact app, and omitting S.browser_fallback_url
-    // prevents redirecting to the Google Play Store.
-    return `intent://pay#Intent;scheme=upi;package=${app.androidPackage};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end;`;
+    // Opens the selected app's payment page directly via NPCI-compliant upi://pay intent
+    // with full pa, pn, am, cu, and tn parameters (no Play Store fallback URL).
+    return `intent://pay?${query}#Intent;scheme=upi;package=${app.androidPackage};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end;`;
   }
 
-  return app.iosScheme;
+  return `${app.iosScheme}?${query}`;
 }
 
 export function isMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-}
-
-export function openUpiApp(app: UpiAppOption): void {
-  const url = getUpiAppLaunchUrl(app);
-  window.location.href = url;
 }

@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
-  RotateCcw,
+  Pencil,
+  QrCode,
   X,
 } from 'lucide-react';
 import { PaidTileRecord, UpiAppId } from '../types';
@@ -12,35 +16,78 @@ import {
   formatINR,
   getAppLabel,
 } from '../utils/savings';
-import { UPI_APPS, getUpiAppLaunchUrl, isMobileDevice } from '../utils/upi';
+import {
+  UPI_APPS,
+  buildStandardUpiUri,
+  getUpiAppLaunchUrl,
+  isMobileDevice,
+  isValidUpiId,
+} from '../utils/upi';
 
 interface PaymentSheetProps {
   amount: number | null;
   paidRecord: PaidTileRecord | null;
+  upiId: string;
+  payeeName: string;
   preferredApp: UpiAppId | null;
   onClose: () => void;
+  onSaveUpiId: (upiId: string) => void;
   onMarkPaid: (amount: number, app: PaidTileRecord['app']) => void;
-  onMarkUnpaid: (amount: number) => void;
 }
 
 export function PaymentSheet({
   amount,
   paidRecord,
+  upiId,
+  payeeName,
   preferredApp,
   onClose,
+  onSaveUpiId,
   onMarkPaid,
-  onMarkUnpaid,
 }: PaymentSheetProps) {
   const [selectedApp, setSelectedApp] = useState<UpiAppId | null>(null);
-  const [confirmingUndo, setConfirmingUndo] = useState(false);
-  const [desktopNotice, setDesktopNotice] = useState<string | null>(null);
+  const [editingUpi, setEditingUpi] = useState(!isValidUpiId(upiId));
+  const [upiInput, setUpiInput] = useState(upiId);
+  const [upiError, setUpiError] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const isMobile = isMobileDevice();
+  const hasValidUpi = isValidUpiId(upiId);
 
   useEffect(() => {
     setSelectedApp(null);
-    setConfirmingUndo(false);
-    setDesktopNotice(null);
-  }, [amount]);
+    setUpiInput(upiId);
+    setEditingUpi(!isValidUpiId(upiId));
+    setUpiError('');
+    setNotice(null);
+    setShowQr(false);
+    setCopiedUpi(false);
+  }, [amount, upiId]);
+
+  useEffect(() => {
+    if (!amount || !hasValidUpi || !showQr) {
+      setQrDataUrl('');
+      return;
+    }
+    let active = true;
+    const uri = buildStandardUpiUri(upiId, payeeName, amount);
+    QRCode.toDataURL(uri, {
+      width: 220,
+      margin: 2,
+      color: { dark: '#10211B', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [amount, hasValidUpi, payeeName, showQr, upiId]);
 
   useEffect(() => {
     if (amount === null) return;
@@ -52,6 +99,29 @@ export function PaymentSheet({
   }, [amount, onClose]);
 
   if (amount === null) return null;
+
+  const handleSaveUpi = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = upiInput.trim();
+    if (!isValidUpiId(cleaned)) {
+      setUpiError('Enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).');
+      return;
+    }
+    setUpiError('');
+    onSaveUpiId(cleaned);
+    setEditingUpi(false);
+    setNotice(null);
+  };
+
+  const handleCopyUpi = async () => {
+    try {
+      await navigator.clipboard.writeText(upiId);
+      setCopiedUpi(true);
+      window.setTimeout(() => setCopiedUpi(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   return (
     <div
@@ -115,47 +185,99 @@ export function PaymentSheet({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-hairline">
-              {!confirmingUndo ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmingUndo(true)}
-                  className="w-full min-h-[44px] px-4 rounded-xl border border-hairline text-ink-secondary hover:text-ink hover:bg-surface-subtle text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Mark as Unpaid
-                </button>
-              ) : (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-ink-secondary text-center">
-                    Remove {formatINR(amount)} from your saved total?
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingUndo(false)}
-                      className="min-h-[44px] rounded-xl border border-hairline text-sm font-medium text-ink hover:bg-surface-subtle cursor-pointer"
-                    >
-                      Keep Paid
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onMarkUnpaid(amount);
-                        onClose();
-                      }}
-                      className="min-h-[44px] rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 cursor-pointer"
-                    >
-                      Confirm Undo
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] px-4 rounded-xl border border-hairline text-ink text-sm font-medium hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              Done
+            </button>
           </div>
         ) : (
           /* UNPAID PAYMENT FLOW */
           <div className="p-5 sm:p-6 space-y-5">
+            {/* Saved UPI ID used to pre-fill the app's payment page */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="sheet-upi-id"
+                  className="text-xs font-medium text-ink-secondary"
+                >
+                  Pay to UPI ID
+                </label>
+                {hasValidUpi && !editingUpi && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingUpi(true)}
+                    className="text-xs font-medium text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    Edit
+                  </button>
+                )}
+              </div>
+
+              {editingUpi ? (
+                <form onSubmit={handleSaveUpi} className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      id="sheet-upi-id"
+                      type="text"
+                      value={upiInput}
+                      onChange={(e) => {
+                        setUpiInput(e.target.value);
+                        if (upiError) setUpiError('');
+                      }}
+                      placeholder="yourname@okaxis"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-hairline bg-canvas/50 font-mono text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-medium hover:bg-ink/90 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  {upiError ? (
+                    <p className="text-xs text-red-600" role="alert">
+                      {upiError}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-ink-muted leading-relaxed">
+                      Enter your savings UPI ID once so GPay, PhonePe & Paytm open the payment page pre-filled with {formatINR(amount)}. Saved locally only.
+                    </p>
+                  )}
+                </form>
+              ) : (
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-canvas border border-hairline">
+                  <span className="font-mono text-sm font-medium text-ink truncate">
+                    {upiId}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyUpi}
+                    className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    aria-label="Copy UPI ID"
+                  >
+                    {copiedUpi ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-brand" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* UPI App Chooser */}
             <div>
               <p className="text-xs font-medium text-ink-secondary mb-2.5">
@@ -165,21 +287,32 @@ export function PaymentSheet({
                 {UPI_APPS.map((app) => {
                   const isPreferred = preferredApp === app.id;
                   const isSelected = selectedApp === app.id;
-                  const launchHref = getUpiAppLaunchUrl(app);
+                  const launchHref = hasValidUpi
+                    ? getUpiAppLaunchUrl(app, upiId, payeeName, amount)
+                    : '#';
 
                   return (
                     <a
                       key={app.id}
                       href={launchHref}
                       onClick={(e) => {
+                        if (!hasValidUpi) {
+                          e.preventDefault();
+                          setEditingUpi(true);
+                          setUpiError(
+                            'Save your UPI ID above first to open the payment page.'
+                          );
+                          return;
+                        }
                         setSelectedApp(app.id);
                         if (!isMobile) {
                           e.preventDefault();
-                          setDesktopNotice(
-                            `Open Save365 on your phone to launch ${app.name} directly.`
+                          setShowQr(true);
+                          setNotice(
+                            `Scan the QR code below or open Save365 on your phone to launch ${app.name}.`
                           );
                         } else {
-                          setDesktopNotice(null);
+                          setNotice(null);
                         }
                       }}
                       className={`min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 flex items-center gap-3 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
@@ -205,12 +338,41 @@ export function PaymentSheet({
                 })}
               </div>
 
-              {desktopNotice && (
-                <p role="status" className="mt-2.5 text-xs text-ink-secondary">
-                  {desktopNotice}
-                </p>
+              {hasValidUpi && (
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQr((prev) => !prev)}
+                    className="min-h-[36px] text-xs font-medium text-ink-secondary hover:text-ink inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    {showQr ? 'Hide QR code' : 'Show UPI QR code'}
+                  </button>
+                </div>
               )}
 
+              {showQr && hasValidUpi && qrDataUrl && (
+                <div className="mt-3 pt-4 border-t border-hairline flex flex-col items-center text-center animate-fade-in">
+                  <img
+                    src={qrDataUrl}
+                    alt={`UPI QR code for ${formatINR(amount)} to ${upiId}`}
+                    className="w-44 h-44 rounded-xl border border-hairline bg-white p-2"
+                    referrerPolicy="no-referrer"
+                  />
+                  <p className="mt-2 text-xs text-ink-secondary">
+                    Scan with any UPI app to pay{' '}
+                    <span className="font-mono font-semibold text-ink">
+                      {formatINR(amount)}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              {notice && (
+                <p role="status" className="mt-2.5 text-xs text-ink-secondary">
+                  {notice}
+                </p>
+              )}
             </div>
 
             {/* Manual payment confirmation */}
@@ -221,7 +383,7 @@ export function PaymentSheet({
               <button
                 type="button"
                 onClick={() => {
-                  onMarkPaid(amount, selectedApp ?? 'manual');
+                  onMarkPaid(amount, selectedApp ?? (showQr ? 'qr' : 'manual'));
                   onClose();
                 }}
                 className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
